@@ -1,10 +1,9 @@
 {
-	"id": "obsidian-local-rest-api-sample-api-extension",
-	"name": "Local REST API Sample API Extension",
+	"id": "obsidian-local-rest-api-cli",
+	"name": "Local REST API CLI Extension",
 	"version": "1.0.0",
 	"minAppVersion": "0.15.0",
-	"description": "Example of how you can add additional routes to Obsidian Local REST API via a plugin",
-	"author": "Obsidian",
-	"authorUrl": "https://coddingtonbear.net/",
+	"description": "CLI extension for Obsidian Local REST API - provides endpoints for tasks, daily notes, files, search, and more",
+	"author": "",
 	"isDesktopOnly": true
 }

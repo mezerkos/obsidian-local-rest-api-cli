@@ -1,0 +1,936 @@
+openapi: "3.0.2"
+info:
+  title: "Local REST API — CLI Extension"
+  version: "1.0.0"
+  description: |
+    CLI extension for Obsidian Local REST API. Provides endpoints for tasks, daily notes,
+    files, search, properties, tags, and more.
+
+    This plugin implements a subset of the [obsidian-cli-rest](https://github.com/dsebastien/obsidian-cli-rest)
+    API as a Local REST API extension, running on the same port as the parent API.
+
+    **Authentication** is handled by the parent Local REST API plugin — use the same
+    API key via `Authorization: Bearer <key>`.
+
+    **Base URL:** All endpoints are prefixed with `/cli/`
+
+    ## Categories
+
+    - **General** - Version info and app control
+    - **Vault** - Vault information
+    - **Files** - File and folder operations
+    - **Search** - Full-text search
+    - **Tasks** - Task management
+    - **Daily Notes** - Daily note operations
+    - **Properties** - Frontmatter manipulation
+    - **Tags** - Tag queries
+    - **Links** - Link and backlink queries
+    - **Outline** - Document structure
+
+components:
+  schemas:
+    SuccessResponse:
+      type: "object"
+      properties:
+        success:
+          type: "boolean"
+          example: true
+        data:
+          type: "object"
+          description: "Response data (varies by endpoint)"
+    ErrorResponse:
+      type: "object"
+      properties:
+        success:
+          type: "boolean"
+          example: false
+        error:
+          type: "string"
+          description: "Error message"
+          example: "File not found"
+        message:
+          type: "string"
+          description: "Optional detailed message"
+
+    FileInfo:
+      type: "object"
+      properties:
+        path:
+          type: "string"
+          example: "1-Projects/TODO.md"
+        name:
+          type: "string"
+          example: "TODO.md"
+        basename:
+          type: "string"
+          example: "TODO"
+        extension:
+          type: "string"
+          example: "md"
+        size:
+          type: "number"
+          example: 1024
+        ctime:
+          type: "number"
+          description: "Creation timestamp"
+        mtime:
+          type: "number"
+          description: "Modification timestamp"
+
+    Task:
+      type: "object"
+      properties:
+        line:
+          type: "number"
+          description: "Line number (1-indexed)"
+          example: 42
+        completed:
+          type: "boolean"
+          example: false
+        content:
+          type: "string"
+          description: "Task content without checkbox"
+          example: "Buy milk"
+        raw:
+          type: "string"
+          description: "Full raw line"
+          example: "- [ ] Buy milk"
+        indent:
+          type: "number"
+          description: "Indentation level (spaces)"
+          example: 0
+        file:
+          type: "string"
+          description: "File path (when listing across multiple files)"
+          example: "1-Projects/TODO.md"
+
+paths:
+  # ── General ──────────────────────────────────────────────────────
+
+  /cli/version:
+    get:
+      summary: "Show Obsidian version"
+      description: "Returns the Obsidian application version."
+      responses:
+        "200":
+          description: "Version info"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          version:
+                            type: "string"
+                            example: "1.5.3"
+
+  /cli/reload:
+    post:
+      summary: "Reload the app window"
+      description: "Triggers a reload of the Obsidian window."
+      responses:
+        "200":
+          description: "Reload initiated"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ── Vault ────────────────────────────────────────────────────────
+
+  /cli/vault:
+    get:
+      summary: "Show vault info"
+      description: "Returns information about the current vault."
+      responses:
+        "200":
+          description: "Vault info"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          name:
+                            type: "string"
+                            example: "My Vault"
+                          path:
+                            type: "string"
+                            example: "/Users/username/Documents/My Vault"
+
+  /cli/vaults:
+    get:
+      summary: "List known vaults"
+      description: "Returns list of vaults (currently only the active vault)."
+      responses:
+        "200":
+          description: "Vault list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "array"
+                        items:
+                          type: "object"
+                          properties:
+                            name:
+                              type: "string"
+                            path:
+                              type: "string"
+                            active:
+                              type: "boolean"
+
+  # ── Files and Folders ────────────────────────────────────────────
+
+  /cli/files:
+    get:
+      summary: "List files in the vault"
+      description: "Returns all markdown and other files in the vault."
+      responses:
+        "200":
+          description: "File list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "array"
+                        items:
+                          $ref: "#/components/schemas/FileInfo"
+
+  /cli/folders:
+    get:
+      summary: "List folders in the vault"
+      description: "Returns all folder paths in the vault."
+      responses:
+        "200":
+          description: "Folder list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "array"
+                        items:
+                          type: "string"
+                          example: "1-Projects"
+
+  /cli/file:
+    get:
+      summary: "Show file info"
+      description: "Returns metadata for a file. Defaults to active file if path not specified."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Vault path to file"
+          example: "1-Projects/TODO.md"
+      responses:
+        "200":
+          description: "File info"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/FileInfo"
+        "404":
+          description: "File not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cli/open:
+    post:
+      summary: "Open a file"
+      description: "Opens a file in the Obsidian workspace."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "path"
+              properties:
+                path:
+                  type: "string"
+                  description: "Vault path to file"
+                  example: "1-Projects/TODO.md"
+      responses:
+        "200":
+          description: "File opened"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: "File not found"
+
+  /cli/create:
+    post:
+      summary: "Create a new file"
+      description: "Creates a new file with optional content."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "path"
+              properties:
+                path:
+                  type: "string"
+                  description: "Vault path for new file"
+                  example: "1-Projects/New Note.md"
+                content:
+                  type: "string"
+                  description: "Initial file content"
+                  default: ""
+      responses:
+        "201":
+          description: "File created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "409":
+          description: "File already exists"
+
+  /cli/read:
+    get:
+      summary: "Read file content"
+      description: "Returns the full content of a file. Defaults to active file if path not specified."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Vault path to file"
+      responses:
+        "200":
+          description: "File content"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          path:
+                            type: "string"
+                          content:
+                            type: "string"
+        "404":
+          description: "File not found"
+
+  /cli/append:
+    post:
+      summary: "Append to a file"
+      description: "Appends content to the end of a file."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                path:
+                  type: "string"
+                  description: "Vault path (defaults to active file)"
+                content:
+                  type: "string"
+                  description: "Content to append"
+      responses:
+        "200":
+          description: "Content appended"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /cli/prepend:
+    post:
+      summary: "Prepend to a file"
+      description: "Prepends content to the beginning of a file."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                path:
+                  type: "string"
+                  description: "Vault path (defaults to active file)"
+                content:
+                  type: "string"
+                  description: "Content to prepend"
+      responses:
+        "200":
+          description: "Content prepended"
+
+  /cli/move:
+    post:
+      summary: "Move/rename a file"
+      description: "Moves or renames a file, updating backlinks."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "path"
+                - "newPath"
+              properties:
+                path:
+                  type: "string"
+                  description: "Current vault path"
+                newPath:
+                  type: "string"
+                  description: "New vault path"
+      responses:
+        "200":
+          description: "File moved"
+
+  /cli/rename:
+    post:
+      summary: "Rename a file"
+      description: "Renames a file. If newPath includes slashes, treats as full path; otherwise renames in place."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "path"
+              properties:
+                path:
+                  type: "string"
+                newPath:
+                  type: "string"
+                  description: "New path or just filename"
+                name:
+                  type: "string"
+                  description: "Alternative to newPath"
+      responses:
+        "200":
+          description: "File renamed"
+
+  /cli/delete:
+    delete:
+      summary: "Delete a file"
+      description: "Deletes a file from the vault."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Vault path (or provide in body)"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                path:
+                  type: "string"
+      responses:
+        "200":
+          description: "File deleted"
+
+  # ── Search ───────────────────────────────────────────────────────
+
+  /cli/search:
+    get:
+      summary: "Full-text search"
+      description: "Searches vault content for the given query."
+      parameters:
+        - name: "query"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+          description: "Search query"
+        - name: "q"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Alias for query"
+      responses:
+        "200":
+          description: "Search results"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          query:
+                            type: "string"
+                          results:
+                            type: "array"
+                            items:
+                              type: "object"
+                              properties:
+                                path:
+                                  type: "string"
+                                matches:
+                                  type: "array"
+                                  items:
+                                    type: "object"
+                                    properties:
+                                      line:
+                                        type: "number"
+                                      content:
+                                        type: "string"
+                          total:
+                            type: "number"
+
+  # ── Tasks ────────────────────────────────────────────────────────
+
+  /cli/tasks:
+    get:
+      summary: "List tasks"
+      description: "Lists tasks in the vault or a specific file."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Filter to specific file"
+      responses:
+        "200":
+          description: "Task list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          tasks:
+                            type: "array"
+                            items:
+                              $ref: "#/components/schemas/Task"
+                          total:
+                            type: "number"
+
+  /cli/task:
+    post:
+      summary: "Show or update a task"
+      description: "Toggle a task by line number or list tasks in a file."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "path"
+              properties:
+                path:
+                  type: "string"
+                  description: "Vault path to file"
+                line:
+                  type: "number"
+                  description: "Line number (1-indexed) to toggle"
+                done:
+                  type: "boolean"
+                  description: "Set completion status (if line specified)"
+                content:
+                  type: "string"
+                  description: "Update task content (if line specified)"
+      responses:
+        "200":
+          description: "Task toggled or task list"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ── Daily Notes ──────────────────────────────────────────────────
+
+  /cli/daily/read:
+    get:
+      summary: "Read today's daily note"
+      description: "Returns the content of today's daily note."
+      responses:
+        "200":
+          description: "Daily note content"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          path:
+                            type: "string"
+                          content:
+                            type: "string"
+        "404":
+          description: "Daily note not found"
+
+  /cli/daily/append:
+    post:
+      summary: "Append to daily note"
+      description: "Appends content to today's daily note. Creates if doesn't exist."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                content:
+                  type: "string"
+                  description: "Content to append"
+      responses:
+        "200":
+          description: "Content appended"
+
+  /cli/daily/prepend:
+    post:
+      summary: "Prepend to daily note"
+      description: "Prepends content to today's daily note. Creates if doesn't exist."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                content:
+                  type: "string"
+                  description: "Content to prepend"
+      responses:
+        "200":
+          description: "Content prepended"
+
+  # ── Properties ───────────────────────────────────────────────────
+
+  /cli/properties:
+    get:
+      summary: "List all properties"
+      description: "Returns all frontmatter property keys used in the vault."
+      responses:
+        "200":
+          description: "Property list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "array"
+                        items:
+                          type: "string"
+                          example: "title"
+
+  /cli/property/read:
+    get:
+      summary: "Read a property value"
+      description: "Reads a frontmatter property from a file. Defaults to active file."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "property"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Property name (returns all if omitted)"
+        - name: "name"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Alias for property"
+      responses:
+        "200":
+          description: "Property value"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /cli/property/set:
+    post:
+      summary: "Set a property"
+      description: "Sets a frontmatter property on a file."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "property"
+              properties:
+                path:
+                  type: "string"
+                  description: "Defaults to active file"
+                property:
+                  type: "string"
+                name:
+                  type: "string"
+                  description: "Alias for property"
+                value:
+                  description: "Property value (any type)"
+      responses:
+        "200":
+          description: "Property set"
+
+  /cli/property/remove:
+    delete:
+      summary: "Remove a property"
+      description: "Removes a frontmatter property from a file."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "property"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "name"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                path:
+                  type: "string"
+                property:
+                  type: "string"
+                name:
+                  type: "string"
+      responses:
+        "200":
+          description: "Property removed"
+
+  /cli/aliases:
+    get:
+      summary: "List aliases"
+      description: "Returns all files with aliases and their alias lists."
+      responses:
+        "200":
+          description: "Alias list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "array"
+                        items:
+                          type: "object"
+                          properties:
+                            path:
+                              type: "string"
+                            aliases:
+                              type: "array"
+                              items:
+                                type: "string"
+
+  # ── Tags ─────────────────────────────────────────────────────────
+
+  /cli/tags:
+    get:
+      summary: "List all tags"
+      description: "Returns all tags used in the vault."
+      responses:
+        "200":
+          description: "Tag list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "array"
+                        items:
+                          type: "string"
+                          example: "#todo"
+
+  /cli/tag:
+    get:
+      summary: "Get tag info"
+      description: "Returns files containing a specific tag."
+      parameters:
+        - name: "tag"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+          description: "Tag name (with or without #)"
+        - name: "name"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Alias for tag"
+      responses:
+        "200":
+          description: "Tag info"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          tag:
+                            type: "string"
+                          files:
+                            type: "array"
+                            items:
+                              type: "string"
+                          count:
+                            type: "number"
+
+  # ── Links ────────────────────────────────────────────────────────
+
+  /cli/links:
+    get:
+      summary: "Get outgoing links"
+      description: "Returns all outgoing links from a file."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Defaults to active file"
+      responses:
+        "200":
+          description: "Link list"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /cli/backlinks:
+    get:
+      summary: "Get backlinks"
+      description: "Returns all files linking to the specified file."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Defaults to active file"
+      responses:
+        "200":
+          description: "Backlink list"
+
+  # ── Outline ──────────────────────────────────────────────────────
+
+  /cli/outline:
+    get:
+      summary: "Get document outline"
+      description: "Returns headings structure of a file."
+      parameters:
+        - name: "path"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+          description: "Defaults to active file"
+      responses:
+        "200":
+          description: "Outline"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - type: "object"
+                    properties:
+                      data:
+                        type: "object"
+                        properties:
+                          path:
+                            type: "string"
+                          headings:
+                            type: "array"
+                            items:
+                              type: "object"
+                              properties:
+                                level:
+                                  type: "number"
+                                  example: 2
+                                heading:
+                                  type: "string"
+                                  example: "My Heading"
+                                line:
+                                  type: "number"
+                                  example: 5
