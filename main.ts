@@ -5,6 +5,7 @@ import { generateOpenApiYaml } from "./openapi-generator";
 interface Task {
 	line: number;
 	completed: boolean;
+	status: string;
 	content: string;
 	raw: string;
 	indent: number;
@@ -20,6 +21,132 @@ export default class ObsidianLocalRESTAPICliPlugin extends Plugin {
 		this.api.addRoute("/cli/openapi.yaml").get((req, res) => {
 			res.header("Content-Type", "application/yaml");
 			res.status(200).send(generateOpenApiYaml());
+		});
+
+		// ── Tasks (General) ─────────────────────────────────────────────
+
+		// GET /cli/tasks - List tasks in the vault or a specific file
+		this.api.addRoute("/cli/tasks").get(async (req, res) => {
+			try {
+				const path = req.query.path as string | undefined;
+
+				if (path) {
+					// Single file mode
+					const file = this.app.vault.getAbstractFileByPath(path);
+					if (!(file instanceof TFile)) {
+						return res.status(404).json({
+							success: false,
+							error: `File not found: ${path}`,
+						});
+					}
+					const content = await this.app.vault.read(file);
+					const tasks = this.parseTasks(content, file.path);
+					return res.status(200).json({
+						success: true,
+						data: { tasks, total: tasks.length, path: file.path },
+					});
+				}
+
+				// Vault-wide mode
+				const allTasks: any[] = [];
+				const files = this.app.vault.getMarkdownFiles();
+				for (const file of files) {
+					const content = await this.app.vault.cachedRead(file);
+					const tasks = this.parseTasks(content, file.path);
+					allTasks.push(...tasks);
+				}
+
+				res.status(200).json({
+					success: true,
+					data: { tasks: allTasks, total: allTasks.length },
+				});
+			} catch (error) {
+				res.status(500).json({
+					success: false,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
+		});
+
+		// POST /cli/task - Show or update a task by line number
+		this.api.addRoute("/cli/task").post(async (req, res) => {
+			try {
+				const { path, line, done, status: statusChar, content } = req.body;
+				if (!path) {
+					return res.status(400).json({
+						success: false,
+						error: "Missing required parameter: path",
+					});
+				}
+
+				const file = this.app.vault.getAbstractFileByPath(path);
+				if (!(file instanceof TFile)) {
+					return res.status(404).json({
+						success: false,
+						error: `File not found: ${path}`,
+					});
+				}
+
+				const fileContent = await this.app.vault.read(file);
+				const lines = fileContent.split("\n");
+
+				// If no line specified, just show all tasks
+				if (line === undefined) {
+					const tasks = this.parseTasks(fileContent, file.path);
+					return res.status(200).json({
+						success: true,
+						data: { tasks, total: tasks.length, path: file.path },
+					});
+				}
+
+				const lineIdx = parseInt(line) - 1;
+				if (lineIdx < 0 || lineIdx >= lines.length) {
+					return res.status(400).json({
+						success: false,
+						error: "Invalid line number",
+					});
+				}
+
+				const taskRegex = /^(\s*)- \[(.)\] (.+)$/;
+				const match = lines[lineIdx].match(taskRegex);
+				if (!match) {
+					return res.status(400).json({
+						success: false,
+						error: "Line is not a task",
+					});
+				}
+
+				const [, indent, check, taskContent] = match;
+				const newContent = content !== undefined ? content : taskContent;
+				// status takes precedence over done
+				const newCheck = statusChar !== undefined
+					? statusChar
+					: done !== undefined
+						? (done ? "x" : " ")
+						: check === " " ? "x" : " ";
+
+				// Only modify if done, status, or content was provided
+				if (done !== undefined || statusChar !== undefined || content !== undefined) {
+					lines[lineIdx] = `${indent}- [${newCheck}] ${newContent}`;
+					await this.app.vault.modify(file, lines.join("\n"));
+				}
+
+				res.status(200).json({
+					success: true,
+					data: {
+						path: file.path,
+						line: lineIdx + 1,
+						completed: newCheck === "x" || newCheck === "X",
+						status: newCheck,
+						content: newContent,
+					},
+				});
+			} catch (error) {
+				res.status(500).json({
+					success: false,
+					error: error instanceof Error ? error.message : String(error),
+				});
+			}
 		});
 
 		// ── Daily Tasks ──────────────────────────────────────────────────
@@ -80,7 +207,7 @@ export default class ObsidianLocalRESTAPICliPlugin extends Plugin {
 					});
 				}
 
-				const taskRegex = /^(\s*)- \[([ xX])\] (.+)$/;
+				const taskRegex = /^(\s*)- \[(.)\] (.+)$/;
 				const match = lines[lineIdx].match(taskRegex);
 				
 				if (!match) {
@@ -118,7 +245,7 @@ export default class ObsidianLocalRESTAPICliPlugin extends Plugin {
 	private parseTasks(content: string, filePath: string): Task[] {
 		const lines = content.split("\n");
 		const tasks: Task[] = [];
-		const taskRegex = /^(\s*)- \[([ xX])\] (.+)$/;
+		const taskRegex = /^(\s*)- \[(.)\] (.+)$/;
 
 		lines.forEach((line, idx) => {
 			const match = line.match(taskRegex);
@@ -126,7 +253,8 @@ export default class ObsidianLocalRESTAPICliPlugin extends Plugin {
 				const [, indent, check, taskContent] = match;
 				tasks.push({
 					line: idx + 1,
-					completed: check !== " ",
+					completed: check === "x" || check === "X",
+					status: check,
 					content: taskContent,
 					raw: line,
 					indent: indent.length,

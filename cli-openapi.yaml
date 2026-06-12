@@ -1,936 +1,1413 @@
-openapi: "3.0.2"
+
+openapi: 3.0.2
 info:
-  title: "Local REST API — CLI Extension"
-  version: "1.0.0"
+  title: Local REST API — CLI Extension
+  version: 1.0.0
   description: |
-    CLI extension for Obsidian Local REST API. Provides endpoints for tasks, daily notes,
-    files, search, properties, tags, and more.
-
-    This plugin implements a subset of the [obsidian-cli-rest](https://github.com/dsebastien/obsidian-cli-rest)
-    API as a Local REST API extension, running on the same port as the parent API.
-
-    **Authentication** is handled by the parent Local REST API plugin — use the same
-    API key via `Authorization: Bearer <key>`.
-
-    **Base URL:** All endpoints are prefixed with `/cli/`
-
-    ## Categories
-
-    - **General** - Version info and app control
-    - **Vault** - Vault information
-    - **Files** - File and folder operations
-    - **Search** - Full-text search
-    - **Tasks** - Task management
-    - **Daily Notes** - Daily note operations
-    - **Properties** - Frontmatter manipulation
-    - **Tags** - Tag queries
-    - **Links** - Link and backlink queries
-    - **Outline** - Document structure
-
-components:
-  schemas:
-    SuccessResponse:
-      type: "object"
-      properties:
-        success:
-          type: "boolean"
-          example: true
-        data:
-          type: "object"
-          description: "Response data (varies by endpoint)"
-    ErrorResponse:
-      type: "object"
-      properties:
-        success:
-          type: "boolean"
-          example: false
-        error:
-          type: "string"
-          description: "Error message"
-          example: "File not found"
-        message:
-          type: "string"
-          description: "Optional detailed message"
-
-    FileInfo:
-      type: "object"
-      properties:
-        path:
-          type: "string"
-          example: "1-Projects/TODO.md"
-        name:
-          type: "string"
-          example: "TODO.md"
-        basename:
-          type: "string"
-          example: "TODO"
-        extension:
-          type: "string"
-          example: "md"
-        size:
-          type: "number"
-          example: 1024
-        ctime:
-          type: "number"
-          description: "Creation timestamp"
-        mtime:
-          type: "number"
-          description: "Modification timestamp"
-
-    Task:
-      type: "object"
-      properties:
-        line:
-          type: "number"
-          description: "Line number (1-indexed)"
-          example: 42
-        completed:
-          type: "boolean"
-          example: false
-        content:
-          type: "string"
-          description: "Task content without checkbox"
-          example: "Buy milk"
-        raw:
-          type: "string"
-          description: "Full raw line"
-          example: "- [ ] Buy milk"
-        indent:
-          type: "number"
-          description: "Indentation level (spaces)"
-          example: 0
-        file:
-          type: "string"
-          description: "File path (when listing across multiple files)"
-          example: "1-Projects/TODO.md"
-
+      CLI extension for Obsidian Local REST API. Provides endpoints for tasks, daily notes,
+      files, search, properties, tags, and more.
+      
+      This plugin implements a subset of the [obsidian-cli-rest](https://github.com/dsebastien/obsidian-cli-rest)
+      API as a Local REST API extension, running on the same port as the parent API.
+      
+      **Authentication** is handled by the parent Local REST API plugin — use the same
+      API key via `Authorization: Bearer <key>`.
+      
+      **Base URL:** All endpoints are prefixed with `/cli/`
+      
+      ## Categories
+      
+      - **Daily** - Daily note operations
+      - **Files** - File and folder operations
+      - **General** - Version info and app control
+      - **Links** - Link and backlink queries
+      - **Outline** - Document structure
+      - **Properties** - Frontmatter manipulation
+      - **Search** - Full-text search
+      - **Tags** - Tag queries
+      - **Tasks** - Task management
+      - **Vault** - Vault information
+      
+      ## Generated
+      
+      This specification is auto-generated from the endpoint registry.
+      Last generated: 2026-06-12T05:08:42.764Z
+servers:
+  - url: "https://127.0.0.1:27124"
+    description: Local REST API server
+tags:
+  - name: daily
+    description: daily commands
+  - name: files
+    description: files commands
+  - name: general
+    description: general commands
+  - name: links
+    description: links commands
+  - name: outline
+    description: outline commands
+  - name: properties
+    description: properties commands
+  - name: search
+    description: search commands
+  - name: tags
+    description: tags commands
+  - name: tasks
+    description: tasks commands
+  - name: vault
+    description: vault commands
 paths:
-  # ── General ──────────────────────────────────────────────────────
-
   /cli/version:
     get:
-      summary: "Show Obsidian version"
-      description: "Returns the Obsidian application version."
+      tags:
+        - general
+      summary: Show Obsidian version
+      description: Show Obsidian version number
+      operationId: version
       responses:
-        "200":
-          description: "Version info"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          version:
-                            type: "string"
-                            example: "1.5.3"
-
-  /cli/reload:
-    post:
-      summary: "Reload the app window"
-      description: "Triggers a reload of the Obsidian window."
-      responses:
-        "200":
-          description: "Reload initiated"
+        200:
+          description: Success
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuccessResponse"
-
-  # ── Vault ────────────────────────────────────────────────────────
-
-  /cli/vault:
-    get:
-      summary: "Show vault info"
-      description: "Returns information about the current vault."
-      responses:
-        "200":
-          description: "Vault info"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          name:
-                            type: "string"
-                            example: "My Vault"
-                          path:
-                            type: "string"
-                            example: "/Users/username/Documents/My Vault"
-
-  /cli/vaults:
-    get:
-      summary: "List known vaults"
-      description: "Returns list of vaults (currently only the active vault)."
-      responses:
-        "200":
-          description: "Vault list"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "array"
-                        items:
-                          type: "object"
-                          properties:
-                            name:
-                              type: "string"
-                            path:
-                              type: "string"
-                            active:
-                              type: "boolean"
-
-  # ── Files and Folders ────────────────────────────────────────────
-
-  /cli/files:
-    get:
-      summary: "List files in the vault"
-      description: "Returns all markdown and other files in the vault."
-      responses:
-        "200":
-          description: "File list"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "array"
-                        items:
-                          $ref: "#/components/schemas/FileInfo"
-
-  /cli/folders:
-    get:
-      summary: "List folders in the vault"
-      description: "Returns all folder paths in the vault."
-      responses:
-        "200":
-          description: "Folder list"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "array"
-                        items:
-                          type: "string"
-                          example: "1-Projects"
-
-  /cli/file:
-    get:
-      summary: "Show file info"
-      description: "Returns metadata for a file. Defaults to active file if path not specified."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Vault path to file"
-          example: "1-Projects/TODO.md"
-      responses:
-        "200":
-          description: "File info"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        $ref: "#/components/schemas/FileInfo"
-        "404":
-          description: "File not found"
+        400:
+          description: Bad request
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/reload:
+    post:
+      tags:
+        - general
+      summary: Reload the app window
+      description: Reload the app window
+      operationId: reload
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/vault:
+    get:
+      tags:
+        - vault
+      summary: Show vault info
+      description: Show vault info
+      operationId: vault
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/vaults:
+    get:
+      tags:
+        - vault
+      summary: List known vaults
+      description: List known vaults
+      operationId: vaults
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/files:
+    get:
+      tags:
+        - files
+      summary: List files in the vault
+      description: List files in the vault
+      operationId: files
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/folders:
+    get:
+      tags:
+        - files
+      summary: List folders in the vault
+      description: List folders in the vault
+      operationId: folders
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/file:
+    get:
+      tags:
+        - files
+      summary: Show file info
+      description: Show file info (defaults to active file)
+      operationId: file
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Vault path to file
   /cli/open:
     post:
-      summary: "Open a file"
-      description: "Opens a file in the Obsidian workspace."
+      tags:
+        - files
+      summary: Open a file
+      description: Open a file
+      operationId: open
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
-              required:
-                - "path"
+              type: object
               properties:
                 path:
-                  type: "string"
-                  description: "Vault path to file"
-                  example: "1-Projects/TODO.md"
-      responses:
-        "200":
-          description: "File opened"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessResponse"
-        "404":
-          description: "File not found"
-
+                  type: string
+                  description: Vault path to file
+              required:
+                - path
   /cli/create:
     post:
-      summary: "Create a new file"
-      description: "Creates a new file with optional content."
+      tags:
+        - files
+      summary: Create a new file
+      description: Create a new file
+      operationId: create
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
-              required:
-                - "path"
+              type: object
               properties:
                 path:
-                  type: "string"
-                  description: "Vault path for new file"
-                  example: "1-Projects/New Note.md"
+                  type: string
+                  description: Vault path for new file
                 content:
-                  type: "string"
-                  description: "Initial file content"
-                  default: ""
-      responses:
-        "201":
-          description: "File created"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessResponse"
-        "409":
-          description: "File already exists"
-
+                  type: string
+                  description: Initial file content
+              required:
+                - path
   /cli/read:
     get:
-      summary: "Read file content"
-      description: "Returns the full content of a file. Defaults to active file if path not specified."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Vault path to file"
+      tags:
+        - files
+      summary: Read file content
+      description: Read file content (defaults to active file)
+      operationId: read
       responses:
-        "200":
-          description: "File content"
+        200:
+          description: Success
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          path:
-                            type: "string"
-                          content:
-                            type: "string"
-        "404":
-          description: "File not found"
-
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Vault path to file
   /cli/append:
     post:
-      summary: "Append to a file"
-      description: "Appends content to the end of a file."
+      tags:
+        - files
+      summary: Append to a file
+      description: Append content to a file
+      operationId: append
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
+              type: object
               properties:
                 path:
-                  type: "string"
-                  description: "Vault path (defaults to active file)"
+                  type: string
+                  description: Vault path (defaults to active file)
                 content:
-                  type: "string"
-                  description: "Content to append"
-      responses:
-        "200":
-          description: "Content appended"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessResponse"
-
+                  type: string
+                  description: Content to append
+              required:
+                - content
   /cli/prepend:
     post:
-      summary: "Prepend to a file"
-      description: "Prepends content to the beginning of a file."
+      tags:
+        - files
+      summary: Prepend to a file
+      description: Prepend content to a file
+      operationId: prepend
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
+              type: object
               properties:
                 path:
-                  type: "string"
-                  description: "Vault path (defaults to active file)"
+                  type: string
+                  description: Vault path (defaults to active file)
                 content:
-                  type: "string"
-                  description: "Content to prepend"
-      responses:
-        "200":
-          description: "Content prepended"
-
+                  type: string
+                  description: Content to prepend
+              required:
+                - content
   /cli/move:
     post:
-      summary: "Move/rename a file"
-      description: "Moves or renames a file, updating backlinks."
+      tags:
+        - files
+      summary: Move/rename a file
+      description: Move/rename a file, updating backlinks
+      operationId: move
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
-              required:
-                - "path"
-                - "newPath"
+              type: object
               properties:
                 path:
-                  type: "string"
-                  description: "Current vault path"
+                  type: string
+                  description: Current vault path
                 newPath:
-                  type: "string"
-                  description: "New vault path"
-      responses:
-        "200":
-          description: "File moved"
-
+                  type: string
+                  description: New vault path
+              required:
+                - path
+                - newPath
   /cli/rename:
     post:
-      summary: "Rename a file"
-      description: "Renames a file. If newPath includes slashes, treats as full path; otherwise renames in place."
+      tags:
+        - files
+      summary: Rename a file
+      description: Rename a file
+      operationId: rename
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
-              required:
-                - "path"
+              type: object
               properties:
                 path:
-                  type: "string"
+                  type: string
                 newPath:
-                  type: "string"
-                  description: "New path or just filename"
+                  type: string
+                  description: New path or filename
                 name:
-                  type: "string"
-                  description: "Alternative to newPath"
-      responses:
-        "200":
-          description: "File renamed"
-
+                  type: string
+                  description: Alternative to newPath
+              required:
+                - path
   /cli/delete:
     delete:
-      summary: "Delete a file"
-      description: "Deletes a file from the vault."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Vault path (or provide in body)"
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: "object"
-              properties:
-                path:
-                  type: "string"
+      tags:
+        - files
+      summary: Delete a file
+      description: Delete a file from the vault
+      operationId: delete
       responses:
-        "200":
-          description: "File deleted"
-
-  # ── Search ───────────────────────────────────────────────────────
-
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Vault path
   /cli/search:
     get:
-      summary: "Full-text search"
-      description: "Searches vault content for the given query."
-      parameters:
-        - name: "query"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-          description: "Search query"
-        - name: "q"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Alias for query"
+      tags:
+        - search
+      summary: Full-text search
+      description: Full-text search across the vault
+      operationId: search
       responses:
-        "200":
-          description: "Search results"
+        200:
+          description: Success
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          query:
-                            type: "string"
-                          results:
-                            type: "array"
-                            items:
-                              type: "object"
-                              properties:
-                                path:
-                                  type: "string"
-                                matches:
-                                  type: "array"
-                                  items:
-                                    type: "object"
-                                    properties:
-                                      line:
-                                        type: "number"
-                                      content:
-                                        type: "string"
-                          total:
-                            type: "number"
-
-  # ── Tasks ────────────────────────────────────────────────────────
-
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Search query
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Alias for query
   /cli/tasks:
     get:
-      summary: "List tasks"
-      description: "Lists tasks in the vault or a specific file."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Filter to specific file"
+      tags:
+        - tasks
+      summary: List tasks
+      description: List tasks in the vault or specific file
+      operationId: tasks
       responses:
-        "200":
-          description: "Task list"
+        200:
+          description: Success
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          tasks:
-                            type: "array"
-                            items:
-                              $ref: "#/components/schemas/Task"
-                          total:
-                            type: "number"
-
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter to specific file
   /cli/task:
     post:
-      summary: "Show or update a task"
-      description: "Toggle a task by line number or list tasks in a file."
+      tags:
+        - tasks
+      summary: Show or update a task
+      description: Show or update a task by line number
+      operationId: task
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
-              required:
-                - "path"
+              type: object
               properties:
                 path:
-                  type: "string"
-                  description: "Vault path to file"
+                  type: string
+                  description: Vault path to file
                 line:
-                  type: "number"
-                  description: "Line number (1-indexed) to toggle"
+                  type: number
+                  description: Line number (1-indexed) to toggle
                 done:
-                  type: "boolean"
-                  description: "Set completion status (if line specified)"
+                  type: boolean
+                  description: Set completion status (sets x or space). Overridden by status if both provided
+                status:
+                  type: string
+                  description: "Set status character: \" \" (unchecked), x (checked), - (cancelled), / (in progress), \\ (almost done), > (rescheduled), < (scheduled), ! (important), ? (question), * (star), n (note), l (location), i (info), I (idea), S (amount), p (pro), c (con), b (bookmark), f (fire), k (key), w (win), u (up), d (down)"
                 content:
-                  type: "string"
-                  description: "Update task content (if line specified)"
-      responses:
-        "200":
-          description: "Task toggled or task list"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessResponse"
-
-  # ── Daily Notes ──────────────────────────────────────────────────
-
+                  type: string
+                  description: Update task content
+              required:
+                - path
   /cli/daily/read:
     get:
-      summary: "Read today's daily note"
-      description: "Returns the content of today's daily note."
+      tags:
+        - daily
+      summary: Read today's daily note
+      description: Read today's daily note
+      operationId: daily_read
       responses:
-        "200":
-          description: "Daily note content"
+        200:
+          description: Success
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          path:
-                            type: "string"
-                          content:
-                            type: "string"
-        "404":
-          description: "Daily note not found"
-
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /cli/daily/append:
     post:
-      summary: "Append to daily note"
-      description: "Appends content to today's daily note. Creates if doesn't exist."
+      tags:
+        - daily
+      summary: Append to daily note
+      description: Append to today's daily note (creates if doesn't exist)
+      operationId: daily_append
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
+              type: object
               properties:
                 content:
-                  type: "string"
-                  description: "Content to append"
-      responses:
-        "200":
-          description: "Content appended"
-
+                  type: string
+                  description: Content to append
+              required:
+                - content
   /cli/daily/prepend:
     post:
-      summary: "Prepend to daily note"
-      description: "Prepends content to today's daily note. Creates if doesn't exist."
+      tags:
+        - daily
+      summary: Prepend to daily note
+      description: Prepend to today's daily note (creates if doesn't exist)
+      operationId: daily_prepend
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
+              type: object
               properties:
                 content:
-                  type: "string"
-                  description: "Content to prepend"
-      responses:
-        "200":
-          description: "Content prepended"
-
-  # ── Properties ───────────────────────────────────────────────────
-
+                  type: string
+                  description: Content to prepend
+              required:
+                - content
   /cli/properties:
     get:
-      summary: "List all properties"
-      description: "Returns all frontmatter property keys used in the vault."
+      tags:
+        - properties
+      summary: List all properties
+      description: List all frontmatter property keys used in the vault
+      operationId: properties
       responses:
-        "200":
-          description: "Property list"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "array"
-                        items:
-                          type: "string"
-                          example: "title"
-
-  /cli/property/read:
-    get:
-      summary: "Read a property value"
-      description: "Reads a frontmatter property from a file. Defaults to active file."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-        - name: "property"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Property name (returns all if omitted)"
-        - name: "name"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Alias for property"
-      responses:
-        "200":
-          description: "Property value"
+        200:
+          description: Success
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuccessResponse"
-
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/property/read:
+    get:
+      tags:
+        - properties
+      summary: Read a property value
+      description: Read a frontmatter property from a file
+      operationId: property_read
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Defaults to active file
+        - name: property
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Property name (returns all if omitted)
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Alias for property
   /cli/property/set:
     post:
-      summary: "Set a property"
-      description: "Sets a frontmatter property on a file."
+      tags:
+        - properties
+      summary: Set a property
+      description: Set a frontmatter property on a file
+      operationId: property_set
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: "object"
-              required:
-                - "property"
+              type: object
               properties:
                 path:
-                  type: "string"
-                  description: "Defaults to active file"
+                  type: string
+                  description: Defaults to active file
                 property:
-                  type: "string"
+                  type: string
                 name:
-                  type: "string"
-                  description: "Alias for property"
+                  type: string
+                  description: Alias for property
                 value:
-                  description: "Property value (any type)"
-      responses:
-        "200":
-          description: "Property set"
-
+                  type: object
+                  description: Property value
+              required:
+                - property
+                - value
   /cli/property/remove:
     delete:
-      summary: "Remove a property"
-      description: "Removes a frontmatter property from a file."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-        - name: "property"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-        - name: "name"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: "object"
-              properties:
-                path:
-                  type: "string"
-                property:
-                  type: "string"
-                name:
-                  type: "string"
+      tags:
+        - properties
+      summary: Remove a property
+      description: Remove a frontmatter property from a file
+      operationId: property_remove
       responses:
-        "200":
-          description: "Property removed"
-
-  /cli/aliases:
-    get:
-      summary: "List aliases"
-      description: "Returns all files with aliases and their alias lists."
-      responses:
-        "200":
-          description: "Alias list"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "array"
-                        items:
-                          type: "object"
-                          properties:
-                            path:
-                              type: "string"
-                            aliases:
-                              type: "array"
-                              items:
-                                type: "string"
-
-  # ── Tags ─────────────────────────────────────────────────────────
-
-  /cli/tags:
-    get:
-      summary: "List all tags"
-      description: "Returns all tags used in the vault."
-      responses:
-        "200":
-          description: "Tag list"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "array"
-                        items:
-                          type: "string"
-                          example: "#todo"
-
-  /cli/tag:
-    get:
-      summary: "Get tag info"
-      description: "Returns files containing a specific tag."
-      parameters:
-        - name: "tag"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-          description: "Tag name (with or without #)"
-        - name: "name"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Alias for tag"
-      responses:
-        "200":
-          description: "Tag info"
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          tag:
-                            type: "string"
-                          files:
-                            type: "array"
-                            items:
-                              type: "string"
-                          count:
-                            type: "number"
-
-  # ── Links ────────────────────────────────────────────────────────
-
-  /cli/links:
-    get:
-      summary: "Get outgoing links"
-      description: "Returns all outgoing links from a file."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Defaults to active file"
-      responses:
-        "200":
-          description: "Link list"
+        200:
+          description: Success
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuccessResponse"
-
-  /cli/backlinks:
-    get:
-      summary: "Get backlinks"
-      description: "Returns all files linking to the specified file."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Defaults to active file"
-      responses:
-        "200":
-          description: "Backlink list"
-
-  # ── Outline ──────────────────────────────────────────────────────
-
-  /cli/outline:
-    get:
-      summary: "Get document outline"
-      description: "Returns headings structure of a file."
-      parameters:
-        - name: "path"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-          description: "Defaults to active file"
-      responses:
-        "200":
-          description: "Outline"
+        400:
+          description: Bad request
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessResponse"
-                  - type: "object"
-                    properties:
-                      data:
-                        type: "object"
-                        properties:
-                          path:
-                            type: "string"
-                          headings:
-                            type: "array"
-                            items:
-                              type: "object"
-                              properties:
-                                level:
-                                  type: "number"
-                                  example: 2
-                                heading:
-                                  type: "string"
-                                  example: "My Heading"
-                                line:
-                                  type: "number"
-                                  example: 5
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: property
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+  /cli/aliases:
+    get:
+      tags:
+        - properties
+      summary: List aliases
+      description: List all files with aliases
+      operationId: aliases
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/tags:
+    get:
+      tags:
+        - tags
+      summary: List all tags
+      description: List all tags used in the vault
+      operationId: tags
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /cli/tag:
+    get:
+      tags:
+        - tags
+      summary: Get tag info
+      description: Get files containing a specific tag
+      operationId: tag
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: tag
+          in: query
+          required: true
+          schema:
+            type: string
+          description: "Tag name (with or without #)"
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Alias for tag
+  /cli/links:
+    get:
+      tags:
+        - links
+      summary: Get outgoing links
+      description: Get outgoing links from a file
+      operationId: links
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Defaults to active file
+  /cli/backlinks:
+    get:
+      tags:
+        - links
+      summary: Get backlinks
+      description: Get backlinks to a file
+      operationId: backlinks
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Defaults to active file
+  /cli/outline:
+    get:
+      tags:
+        - outline
+      summary: Get document outline
+      description: Get headings outline of a file
+      operationId: outline
+      responses:
+        200:
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        400:
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        500:
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Defaults to active file
+  /cli/openapi.yaml:
+    get:
+      tags:
+        - general
+      summary: Get OpenAPI specification
+      description: Returns this OpenAPI specification as YAML
+      operationId: getOpenApiSpec
+      responses:
+        200:
+          description: OpenAPI spec in YAML format
+          content:
+            application/yaml:
+              schema:
+                type: string
+components:
+  schemas:
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          description: Response data (varies by endpoint)
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          description: Error message
+          example: File not found
+        message:
+          type: string
+          description: Optional detailed message
+    FileInfo:
+      type: object
+      properties:
+        path:
+          type: string
+          example: 1-Projects/TODO.md
+        name:
+          type: string
+          example: TODO.md
+        basename:
+          type: string
+          example: TODO
+        extension:
+          type: string
+          example: md
+        size:
+          type: number
+          example: 1024
+        ctime:
+          type: number
+          description: Creation timestamp
+        mtime:
+          type: number
+          description: Modification timestamp
+    Task:
+      type: object
+      properties:
+        line:
+          type: number
+          description: Line number (1-indexed)
+          example: 42
+        completed:
+          type: boolean
+          description: True only for x/X status
+          example: false
+        status:
+          type: string
+          description: "Status character inside brackets: \" \" (unchecked), x/X (checked), - (cancelled), / (in progress), \\ (almost done), > (rescheduled), < (scheduled), ! (important), ? (question), * (star), n (note), l (location), i (information), I (idea), S (amount), p (pro), c (con), b (bookmark), f (fire), k (key), w (win), u (up), d (down)"
+          example:  
+        content:
+          type: string
+          description: Task content without checkbox
+          example: Buy milk
+        raw:
+          type: string
+          description: Full raw line
+          example: - [ ] Buy milk
+        indent:
+          type: number
+          description: Indentation level (spaces)
+          example: 0
+        file:
+          type: string
+          description: File path
+          example: 1-Projects/TODO.md

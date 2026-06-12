@@ -1,158 +1,182 @@
 # Obsidian Local REST API CLI Extension
 
-This plugin extends the [Obsidian Local REST API](https://coddingtonbear.github.io/obsidian-local-rest-api) with CLI-specific routes, enabling command-line tools to interact with your Obsidian vault via HTTP API.
-
-## Purpose
-
-Provides RESTful API endpoints under the `/cli/` namespace for:
-- File operations (create, read, update, delete notes)
-- Vault search and queries
-- Metadata and frontmatter manipulation
-- Vault structure exploration
-- Command execution
-
-This allows external CLI tools, scripts, and automation to programmatically interact with Obsidian.
+Extends [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) with task management and daily note endpoints under `/cli/`.
 
 ## Prerequisites
 
-- Obsidian installed
 - [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) plugin installed and enabled
-- Node.js and npm (for building)
 
 ## Installation
 
-### From Source
-
-1. Clone this repository:
-   ```bash
-   git clone <repository-url>
-   cd obsidian-local-rest-api-cli
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Build the plugin:
-   ```bash
-   npm run build
-   ```
-   
-   Or for development with auto-rebuild:
-   ```bash
-   npm run dev
-   ```
-
-4. Link the plugin to your Obsidian vault:
-   
-   **macOS/Linux:**
-   ```bash
-   ln -s /path/to/obsidian-local-rest-api-cli /path/to/your/vault/.obsidian/plugins/obsidian-local-rest-api-cli
-   ```
-   
-   **Windows (PowerShell as Administrator):**
-   ```powershell
-   New-Item -ItemType SymbolicLink -Path "C:\path\to\your\vault\.obsidian\plugins\obsidian-local-rest-api-cli" -Target "C:\path\to\obsidian-local-rest-api-cli"
-   ```
-
-5. Enable the plugin:
-   - Open Obsidian Settings
-   - Go to Community Plugins
-   - Enable "Local REST API CLI Extension"
-
-## Usage
-
-Once installed and enabled, CLI endpoints are available at:
-```
-http://localhost:27123/cli/
-```
-
-### Example API Calls
-
-**List all files:**
 ```bash
-curl http://localhost:27123/cli/files/
+npm install
+npm run build
 ```
 
-**Read a note:**
+Copy or symlink the plugin directory into your vault:
+
 ```bash
-curl http://localhost:27123/cli/files/path/to/note.md
+ln -s /path/to/obsidian-local-rest-api-cli /path/to/vault/.obsidian/plugins/obsidian-local-rest-api-cli
 ```
 
-**Create a note:**
+Enable "Local REST API CLI Extension" in Obsidian Settings → Community Plugins.
+
+## API Endpoints
+
+All endpoints require the same `Authorization: Bearer <key>` header as the parent REST API.
+
+### Tasks
+
+#### `GET /cli/tasks`
+
+List tasks in the vault or a specific file.
+
+| Parameter | In | Required | Description |
+|---|---|---|---|
+| `path` | query | no | Vault path to filter to a specific file. Omit for vault-wide. |
+
 ```bash
-curl -X POST http://localhost:27123/cli/files/ \
+# All tasks in a file
+curl -H "Authorization: Bearer $KEY" "https://127.0.0.1:27124/cli/tasks?path=Intakes/Dailies/2026.06.11.md"
+
+# All tasks in vault
+curl -H "Authorization: Bearer $KEY" "https://127.0.0.1:27124/cli/tasks"
+```
+
+Response:
+
+```json
+{
+  "success": true,
+  "data": {
+    "tasks": [
+      {
+        "line": 3,
+        "completed": false,
+        "status": " ",
+        "content": "Buy milk",
+        "raw": "- [ ] Buy milk",
+        "indent": 0,
+        "file": "todo.md"
+      }
+    ],
+    "total": 1,
+    "path": "todo.md"
+  }
+}
+```
+
+#### `POST /cli/task`
+
+Show or update a task by line number.
+
+| Parameter | In | Required | Description |
+|---|---|---|---|
+| `path` | body | **yes** | Vault path to file |
+| `line` | body | no | Line number (1-indexed). Omit to list all tasks. |
+| `done` | body | no | Set completion status (`true` → `[x]`, `false` → `[ ]`). Overridden by `status`. |
+| `status` | body | no | Set arbitrary status character (see [Supported Statuses](#supported-statuses)). |
+| `content` | body | no | Update task text content. |
+
+```bash
+# Toggle a task done
+curl -X POST "https://127.0.0.1:27124/cli/task" \
+  -H "Authorization: Bearer $KEY" \
   -H "Content-Type: application/json" \
-  -d '{"path": "New Note.md", "content": "# Hello World"}'
+  -d '{"path": "todo.md", "line": 3, "done": true}'
+
+# Cancel a task
+curl -X POST "https://127.0.0.1:27124/cli/task" \
+  -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"path": "todo.md", "line": 3, "status": "-"}'
+
+# Update task content
+curl -X POST "https://127.0.0.1:27124/cli/task" \
+  -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"path": "todo.md", "line": 3, "content": "Buy oat milk"}'
 ```
 
-**Search vault:**
-```bash
-curl "http://localhost:27123/cli/search/?q=search+term"
-```
+### Daily Notes
+
+#### `GET /cli/daily/tasks`
+
+List tasks in today's daily note.
+
+#### `POST /cli/daily/tasks/toggle`
+
+Toggle a task in today's daily note.
+
+| Parameter | In | Required | Description |
+|---|---|---|---|
+| `line` | body | **yes** | Line number (1-indexed) |
+| `done` | body | no | Set explicit completion status |
+
+### OpenAPI Spec
+
+#### `GET /cli/openapi.yaml`
+
+Returns the auto-generated OpenAPI 3.0 specification.
+
+## Supported Statuses
+
+The plugin recognizes any single character inside `- [x]` checkbox syntax. These statuses are supported with CSS icons (via the Minimal theme and `bujo_bullets.css` snippet):
+
+| Syntax | Character | Meaning | `completed` |
+|---|---|---|---|
+| `- [ ]` | ` ` | Unchecked | `false` |
+| `- [x]` | `x` | Checked | `true` |
+| `- [X]` | `X` | Checked | `true` |
+| `- [-]` | `-` | Cancelled | `false` |
+| `- [/]` | `/` | In Progress | `false` |
+| `- [\]` | `\` | Almost Done | `false` |
+| `- [>]` | `>` | Rescheduled | `false` |
+| `- [<]` | `<` | Scheduled | `false` |
+| `- [!]` | `!` | Important | `false` |
+| `- [?]` | `?` | Question | `false` |
+| `- [*]` | `*` | Star | `false` |
+| `- [n]` | `n` | Note | `false` |
+| `- [l]` | `l` | Location | `false` |
+| `- [i]` | `i` | Information | `false` |
+| `- [I]` | `I` | Idea | `false` |
+| `- [S]` | `S` | Amount | `false` |
+| `- [p]` | `p` | Pro | `false` |
+| `- [c]` | `c` | Con | `false` |
+| `- [b]` | `b` | Bookmark | `false` |
+| `- [f]` | `f` | Fire | `false` |
+| `- [k]` | `k` | Key | `false` |
+| `- [w]` | `w` | Win | `false` |
+| `- [u]` | `u` | Up | `false` |
+| `- [d]` | `d` | Down | `false` |
+
+Only `x`/`X` are considered `completed: true`. All other statuses return `completed: false` with the `status` field indicating the actual character.
 
 ## Development
 
-### Project Structure
-
-```
-.
-├── main.ts           # Main plugin source - add your CLI routes here
-├── manifest.json     # Plugin metadata
-├── package.json      # Dependencies and build scripts
-├── tsconfig.json     # TypeScript configuration
-└── esbuild.config.mjs # Build configuration
-```
-
-### Adding New Routes
-
-Edit `main.ts` and add routes in the `registerRoutes()` method:
-
-```typescript
-this.api.addRoute("/cli/my-command/").get((request, response) => {
-    response.status(200).json({
-        success: true,
-        data: { message: "Hello from CLI" }
-    });
-});
-```
-
-Routes should:
-- Use the `/cli/` namespace prefix
-- Return JSON responses with `{ success: boolean, data?: any, error?: string }` structure
-- Use appropriate HTTP status codes
-- Handle errors gracefully
-
-### Building
-
 ```bash
-# Development build with watch mode
-npm run dev
-
-# Production build
-npm run build
+npm run dev      # Watch mode
+npm run build    # Production build
+npm test         # Unit + integration tests
+npm run test:watch  # Watch mode
 ```
 
 ### Testing
 
-Test endpoints with curl or any HTTP client:
+- **Unit tests** (`tests/`): Run with `npm test`. Mock Obsidian APIs via `mocks/`.
+- **Integration tests** (`test.sh`): Run against a live Obsidian instance. Auto-skipped when Obsidian isn't running.
 
-```bash
-# Get endpoint
-curl http://localhost:27123/cli/your-route/
+### Adding Routes
 
-# Post with JSON body
-curl -X POST http://localhost:27123/cli/your-route/ \
-  -H "Content-Type: application/json" \
-  -d '{"key": "value"}'
+Add routes in `registerRoutes()` in `main.ts`:
+
+```typescript
+this.api.addRoute("/cli/my-route").get(async (req, res) => {
+  res.status(200).json({ success: true, data: { ... } });
+});
 ```
 
-## API Documentation
-
-Full Local REST API documentation: https://coddingtonbear.github.io/obsidian-local-rest-api
-
-API extension development guide: https://coddingtonbear.github.io/obsidian-local-rest-api/docs/developing-api-extensions/
+Update `openapi-generator.ts` to include the new endpoint in the auto-generated spec.
 
 ## License
 
